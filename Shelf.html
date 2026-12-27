@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shelf</title>
+<meta name="claude:search" content="A personal tracker for movies, series, games and anime, like a watchlist or backlog app. You mark each title as wanted, in progress, finished or dropped, rate it out of 10 and keep notes, on a dark video-store style shelf of covers.">
+<meta name="theme-color" content="#15121f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@75..140,600..900&family=Figtree:wght@400;500;700&display=swap">
+<style>
+/* One dark "late-night video store" world. Layout: big category sign, filters, covers standing on shelf planks, thumb-reach tabs. */
+:root{color-scheme:dark;--bg:#15121f;--panel:#211d30;--line:#3a3452;--ink:#f5f1e8;--mute:#a39dbb;--acc:#ff6a4d;
+--display:'Anybody','Arial Black',sans-serif;--body:'Figtree',system-ui,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 var(--body);min-height:100%;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+header{padding-top:calc(14px + env(safe-area-inset-top));background:radial-gradient(120% 100% at 0 0,color-mix(in srgb,var(--acc) 26%,transparent),transparent 70%)}
+.top{display:flex;justify-content:space-between;align-items:center}
+.mark{font:800 14px var(--display);color:var(--mute)}
+.tool{border:1px solid var(--line);border-radius:99px;padding:6px 14px;font-size:13px}
+h1{font:900 clamp(46px,15vw,72px)/1 var(--display);font-stretch:135%;color:var(--acc);margin:14px 0 4px;text-shadow:0 0 28px color-mix(in srgb,var(--acc) 45%,transparent)}
+.stats{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:14px 0 10px;scrollbar-width:none}
+.chip{flex:none;border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-size:13px}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
+.note{color:var(--mute);font-size:13px;background:var(--panel);border-radius:10px;padding:10px 12px;margin:4px 0 8px}
+</style>
+<header><div class="wrap">
+  <div class="top"><span class="mark">SHELF</span><button class="tool" id="settingsBtn">Backup &amp; help</button></div>
+  <h1 id="heading">Movies</h1>
+  <p class="stats" id="stats"></p>
+  <div class="chips" id="chips"></div>
+</div></header>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px;padding-top:6px}
+@media (min-width:560px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.card{display:flex;flex-direction:column;text-align:left;min-width:0;animation:rise .35s ease both}
+@keyframes rise{from{transform:translateY(8px);opacity:.3}}
+.cover{position:relative;aspect-ratio:2/3;border-radius:3px 8px 8px 3px;overflow:hidden;background:color-mix(in srgb,var(--acc) 34%,#1b1628);box-shadow:0 8px 16px #0009;transition:transform .15s}
+.card:active .cover{transform:translateY(-4px) rotate(-1.5deg)}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0007 0 4px,#fff3 4px 5px,transparent 5px);pointer-events:none}
+.art{position:absolute;inset:0;padding:10px 8px 8px 11px;display:flex;flex-direction:column;justify-content:flex-end}
+.art i{position:absolute;width:110%;aspect-ratio:1;border-radius:50%;background:var(--acc);opacity:.75;top:-22%;right:-48%}
+.art.v1 i{border-radius:0;transform:rotate(35deg);background:repeating-linear-gradient(0deg,var(--acc) 0 9px,transparent 9px 17px);right:-30%}
+.art.v2 i{background:none;border:18px solid var(--acc);top:6%;right:-55%}
+.art b{position:relative;hyphens:auto;font:800 13.5px/1.08 var(--display);font-stretch:85%;overflow-wrap:anywhere;text-shadow:0 1px 6px #000a}
+.tag{position:absolute;z-index:1;top:6px;left:8px;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;background:var(--ink);color:var(--bg)}
+.tag.want{background:#15121fdd;color:var(--ink);border:1px solid var(--ink)}
+.tag.now{background:var(--acc)}
+.tag.dropped{background:#55506a;color:var(--ink)}
+.score{position:absolute;z-index:1;right:5px;top:5px;min-width:26px;height:26px;border-radius:99px;background:var(--acc);color:var(--bg);font:900 13px/26px var(--display);text-align:center;box-shadow:0 2px 6px #0008}
+.is-dropped img,.is-dropped .art{filter:grayscale(1) brightness(.6)}
+.plank{height:7px;margin:0 -5px;background:linear-gradient(color-mix(in srgb,var(--acc) 55%,#4a4266),#2a2540);box-shadow:0 6px 10px #0008}
+.name{font-size:12px;font-weight:500;line-height:1.25;margin-top:8px;overflow-wrap:anywhere}
+.year{font-size:11px;color:var(--mute)}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:48px 12px}
+</style>
+<main class="wrap">
+  <p class="note" id="banner" hidden></p>
+  <div class="grid" id="grid"></div>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:#1c1829f5;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(8px + env(safe-area-inset-bottom));z-index:5}
+nav button{padding:8px 0 4px;font:700 13px var(--display);color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:6px}
+nav button span{width:22px;height:4px;border-radius:9px;background:var(--c);opacity:.35}
+nav button[aria-current="page"]{color:var(--ink)}
+nav button[aria-current="page"] span{opacity:1;width:40px}
+.fab{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:6;background:var(--acc);color:var(--bg);border-radius:99px;font:800 15px var(--display);padding:14px 20px;box-shadow:0 8px 22px #000a}
+</style>
+<button class="fab" id="addBtn">+ Add</button>
+<nav id="tabs"></nav>
+
+<style>
+.veil{position:fixed;inset:0;background:#08060dcc;z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:560px;max-height:92%;overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border-radius:20px 20px 0 0;border-top:3px solid var(--acc);padding:18px 16px calc(20px + env(safe-area-inset-bottom));animation:up .22s ease}
+@keyframes up{from{transform:translateY(40px)}}
+.sheet h2{font:900 24px/1.05 var(--display);overflow-wrap:anywhere}
+.sheet h3{font-size:13px;color:var(--mute);font-weight:500;margin:18px 0 8px}
+.head{display:flex;gap:14px}
+.head .cover{width:108px;flex:none}
+.head>div:last-child{min-width:0;flex:1}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.five{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:11px 4px;text-align:center}
+.opt[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700}
+.opt:disabled,.btn:disabled{opacity:.45}
+.field{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px}
+textarea.field{min-height:80px;resize:vertical}
+.btn{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+.hit{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.hit .cover{width:48px;flex:none}
+.hit>div:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}
+.sheet p,.sheet ol{font-size:14px}
+.sheet ol{padding-left:20px;display:grid;gap:5px}
+.toast{position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));z-index:20;background:var(--ink);color:var(--bg);border-radius:10px;padding:11px 14px;font-weight:700;text-align:center}
+</style>
+<div class="veil" id="veil" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+const CATS={
+  movie:{name:'Movies',one:'movie',color:'#ff6a4d',verb:'watch',now:'Watching',done:'Watched'},
+  series:{name:'Series',one:'series',color:'#35d0ba',verb:'watch',now:'Watching',done:'Watched'},
+  game:{name:'Games',one:'game',color:'#ffbf3c',verb:'play',now:'Playing',done:'Finished'},
+  anime:{name:'Anime',one:'anime',color:'#d887ff',verb:'watch',now:'Watching',done:'Watched'}
+};
+const STATUSES=['want','now','done','dropped'];
+const short=(c,s)=>({want:'Want',now:CATS[c].now,done:CATS[c].done,dropped:'Dropped'})[s];
+const long=(c,s)=>s==='want'?'Want to '+CATS[c].verb:short(c,s);
+
+/* Starter titles: [title, year, Wikipedia page for movies and games] */
+const RAW={
+movie:[['Forgotten',2017,'Forgotten (2017 film)'],['The Butterfly Effect',2004,'The Butterfly Effect'],['Tenet',2020,'Tenet (film)'],['Oldboy',2003,'Oldboy (2003 film)'],['Memories of Murder',2003,'Memories of Murder'],['Parasite',2019,'Parasite (2019 film)'],['Shutter Island',2010,'Shutter Island (film)'],['Prisoners',2013,'Prisoners (2013 film)'],['Memento',2000,'Memento (film)'],['The Prestige',2006,'The Prestige (film)'],['Interstellar',2014,'Interstellar (film)'],['The Invisible Guest',2016,'The Invisible Guest']],
+series:[['Breaking Bad',2008],['Better Call Saul',2015],['Dark',2017],['Severance',2022],['Mr. Robot',2015],['Black Mirror',2011],['Stranger Things',2016],['The Last of Us',2023],['Arcane',2021],['Silicon Valley',2014],['The Bear',2022],['Money Heist',2017]],
+game:[['The Legend of Zelda: Breath of the Wild',2017,'The Legend of Zelda: Breath of the Wild'],['Elden Ring',2022,'Elden Ring'],['Red Dead Redemption 2',2018,'Red Dead Redemption 2'],['The Witcher 3: Wild Hunt',2015,'The Witcher 3: Wild Hunt'],['Hollow Knight',2017,'Hollow Knight'],['Hades',2020,'Hades (video game)'],['God of War',2018,'God of War (2018 video game)'],['Cyberpunk 2077',2020,'Cyberpunk 2077'],['Portal 2',2011,'Portal 2'],['Outer Wilds',2019,'Outer Wilds'],['Stardew Valley',2016,'Stardew Valley'],['Sekiro: Shadows Die Twice',2019,'Sekiro: Shadows Die Twice']],
+anime:[['Fullmetal Alchemist: Brotherhood',2009],['Attack on Titan',2013],['Death Note',2006],['Steins;Gate',2011],['Frieren',2023],['Hunter x Hunter',2011],['Vinland Saga',2019],['Cowboy Bebop',1998],['Jujutsu Kaisen',2020],['Demon Slayer',2019],['Chainsaw Man',2022],['Cyberpunk: Edgerunners',2022]]
+};
+const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
+const idFor=(c,t,y)=>c+'-'+(slug(t)||'t'+hash(t))+(y?'-'+y:'');
+function hash(s){let h=0;for(const ch of s)h=(h*31+ch.codePointAt(0))>>>0;return h}
+const MARKS={'movie-forgotten-2017':{status:'done',rating:9},'movie-the-butterfly-effect-2004':{status:'done'},'movie-tenet-2020':{status:'done'}};
+const SEED={};
+for(const c in RAW)SEED[c]=RAW[c].map(([title,year,ref])=>{const id=idFor(c,title,year);return{id,type:c,title,year,ref,seed:true,...MARKS[id]}});
+
+const inClaude=!!(window.claude&&window.claude.use);
+const KEY='shelf:v1',ARTKEY='shelf:art';
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}};
+let user={},artCache=inClaude?{}:read(ARTKEY),col=null,assets=null,ready=false,cat='movie',filter='all',openId=null;
+const writes={},pending={};
+
+const $=id=>document.getElementById(id);
+function el(tag,props,...kids){
+  const n=document.createElement(tag);
+  for(const[k,v]of Object.entries(props||{})){
+    if(v===false||v==null)continue;
+    if(k.startsWith('on'))n[k]=v;else if(k==='class')n.className=v;else n.setAttribute(k,v===true?'':v);
+  }
+  n.append(...kids.flat().filter(x=>x!=null&&x!==false));
+  return n;
+}
+let toastTimer;
+function toast(msg){$('toast').textContent=msg;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2800)}
+
+/* ---------- data ---------- */
+function list(c){
+  const seeds=SEED[c].map(s=>({...s,...user[s.id],id:s.id,type:c,title:s.title,year:s.year,seed:true}));
+  const added=Object.entries(user).filter(([,r])=>r.added&&r.type===c).map(([id,r])=>({...r,id})).sort((a,b)=>b.added-a.added);
+  return[...added,...seeds].filter(x=>!x.deleted);
+}
+const find=id=>{for(const c in CATS){const x=list(c).find(i=>i.id===id);if(x)return x}return null};
+
+function persist(id){
+  if(col){
+    pending[id]=(pending[id]||0)+1;
+    writes[id]=(writes[id]||Promise.resolve())
+      .then(()=>user[id]?col.doc(id).set({...user[id]}):col.doc(id).delete())
+      .catch(()=>toast("Couldn't save that. Check your connection and try again."))
+      .finally(()=>pending[id]--);
+  }else{
+    try{localStorage.setItem(KEY,JSON.stringify(user))}catch(e){toast("Couldn't save. Phone storage may be full.")}
+  }
+}
+function patch(id,changes){
+  if(!ready)return toast('Still loading your shelf…');
+  user[id]={...user[id],...changes};persist(id);render();
+}
+
+async function boot(){
+  if(!inClaude){user=read(KEY);ready=true;render();fetchArt(cat);return}
+  render();
+  const[db,who,as]=await Promise.all(['db','user','assets'].map(n=>window.claude.use(n)));
+  assets=as;
+  const uid=db&&who?await who.id():null;
+  if(!uid){user=read(KEY);ready=true;render();return}
+  col=db.collection('data/users/'+uid);
+  const slow=setTimeout(()=>toast("Can't reach your saved shelf yet."),10000);
+  col.onSnapshot(snap=>{
+    const next={};snap.docs.forEach(d=>next[d.id]={...d.data()});
+    for(const id in pending)if(pending[id]>0){if(user[id])next[id]=user[id];else delete next[id]}
+    user=next;
+    if(!snap.metadata.fromCache){clearTimeout(slow);const first=!ready;ready=true;if(first&&openId)openDetail(openId)}
+    render();
+  },()=>{clearTimeout(slow);toast("Couldn't load your saved shelf. Reopen the page.")});
+}
+
+/* ---------- covers ---------- */
+const safeArt=u=>typeof u==='string'&&/^(https:\/\/|data:image\/|\/_blob\/)/.test(u)?u:'';
+function cover(it){
+  const box=el('div',{class:'cover'},el('div',{class:'art v'+hash(it.title)%3},el('i'),el('b',{},it.title)));
+  const src=safeArt(it.art)||safeArt(artCache[it.id]);
+  if(src){const img=el('img',{src,alt:'',loading:'lazy',referrerpolicy:'no-referrer'});img.onerror=()=>img.remove();box.append(img)}
+  return box;
+}
+const getJSON=async u=>{const r=await fetch(u,{signal:AbortSignal.timeout(9000)});if(!r.ok)throw new Error(r.status);return r.json()};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const enc=encodeURIComponent;
+const WIKI='https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=400&pilicense=any&pilimit=50';
+const tvSearch=async q=>(await getJSON('https://api.tvmaze.com/search/shows?q='+enc(q))).map(r=>r.show);
+const kitsu=async(q,n)=>(await getJSON('https://kitsu.io/api/edge/anime?page%5Blimit%5D='+n+'&filter%5Btext%5D='+enc(q))).data
+  .filter(d=>!d.attributes.nsfw).map(d=>({title:d.attributes.titles?.en||d.attributes.canonicalTitle,year:+(d.attributes.startDate||'').slice(0,4)||'',art:d.attributes.posterImage?.small||''}));
+
+const fetching={};
+async function fetchArt(c){
+  if(inClaude||fetching[c])return;
+  const need=SEED[c].filter(x=>!artCache[x.id]);
+  if(!need.length)return;
+  fetching[c]=true;let failed=0;
+  const keep=(id,url)=>{if(!url)return;artCache[id]=url;try{localStorage.setItem(ARTKEY,JSON.stringify(artCache))}catch(e){}render()};
+  try{
+    if(c==='movie'||c==='game'){
+      const q=(await getJSON(WIKI+'&redirects=1&titles='+need.map(x=>enc(x.ref)).join('%7C'))).query;
+      const moved={};[...q.normalized||[],...q.redirects||[]].forEach(m=>moved[m.from]=m.to);
+      const thumbs={};Object.values(q.pages).forEach(p=>thumbs[p.title]=p.thumbnail?.source);
+      need.forEach(x=>{let t=x.ref;for(let i=0;i<3&&moved[t];i++)t=moved[t];keep(x.id,thumbs[t])});
+    }else for(const x of need){
+      try{
+        if(c==='series'){
+          const shows=await tvSearch(x.title);
+          const s=shows.find(s=>(s.premiered||'').startsWith(x.year))||shows[0];
+          keep(x.id,s?.image?.medium);await wait(550);
+        }else{
+          const hits=await kitsu(x.title,5);
+          const url=(hits.find(h=>h.year===x.year)||hits[0])?.art;
+          keep(x.id,url);await wait(450);
+        }
+      }catch(e){if(++failed>2)throw e}
+    }
+  }catch(e){toast("Some covers didn't load. Switch tabs to try again.")}
+  fetching[c]=false;
+}
+
+async function search(c,q){
+  if(c==='series')return(await tvSearch(q)).map(s=>({title:s.name,year:+(s.premiered||'').slice(0,4)||'',art:s.image?.medium||''}));
+  if(c==='anime'){
+    try{return await kitsu(q,12)}
+    catch(e){
+      const j=await getJSON('https://api.jikan.moe/v4/anime?sfw=true&limit=12&q='+enc(q));
+      return j.data.map(d=>({title:d.title_english||d.title,year:d.year||d.aired?.prop?.from?.year||'',art:d.images?.jpg?.large_image_url||''}));
+    }
+  }
+  const word=c==='movie'?'film':'video game';
+  const j=await getJSON(WIKI+'&generator=search&gsrlimit=20&gsrsearch='+enc(q+' '+word));
+  return Object.values(j.query?.pages||{}).sort((a,b)=>a.index-b.index)
+    .filter(p=>c==='movie'?/\bfilm\b/i.test(p.description||'')&&!/soundtrack|festival|director/i.test(p.description):/\bgame\b/i.test(p.description||'')&&!/series|developer|company|franchise/i.test(p.description))
+    .map(p=>({title:p.title.replace(/ \([^)]*(film|game)\)$/i,''),year:+(p.description.match(/\b(19|20)\d\d\b/)||[''])[0]||'',art:p.thumbnail?.source||''}));
+}
+
+/* ---------- screen ---------- */
+function render(){
+  const C=CATS[cat],all=list(cat);
+  document.documentElement.style.setProperty('--acc',C.color);
+  $('heading').textContent=C.name;
+  const n=s=>all.filter(x=>x.status===s).length;
+  $('stats').textContent=ready?`${all.length} on the shelf, ${n('done')} ${C.done.toLowerCase()}, ${n('want')} waiting`:'Loading your shelf…';
+  $('chips').replaceChildren(...['all',...STATUSES].map(s=>el('button',{class:'chip','aria-pressed':String(filter===s),onclick:()=>{filter=s;render()}},s==='all'?'All':short(cat,s))));
+  $('tabs').replaceChildren(...Object.entries(CATS).map(([k,v])=>el('button',{style:'--c:'+v.color,'aria-current':k===cat?'page':false,onclick:()=>{cat=k;filter='all';render();scrollTo(0,0);fetchArt(k)}},el('span'),v.name)));
+  const shown=all.filter(x=>filter==='all'||x.status===filter);
+  $('grid').replaceChildren(...shown.length?shown.map(it=>{
+    const art=cover(it);
+    if(it.status)art.append(el('span',{class:'tag '+it.status},short(cat,it.status)));
+    if(it.rating)art.append(el('span',{class:'score'},String(it.rating)));
+    return el('button',{class:'card'+(it.status==='dropped'?' is-dropped':''),onclick:()=>openDetail(it.id)},art,el('div',{class:'plank'}),el('div',{class:'name'},it.title),el('div',{class:'year'},String(it.year||'')));
+  }):[el('p',{class:'empty'},filter==='all'?'This shelf is empty. Tap Add to put something on it.':`Nothing marked "${short(cat,filter)}" yet. Open a title under All and set its status.`)]);
+  if(openId)syncDetail();
+}
+
+/* ---------- sheets ---------- */
+function show(...nodes){
+  if($('veil').hidden&&!inClaude)history.pushState({sheet:1},'');
+  $('sheet').replaceChildren(...nodes);$('veil').hidden=false;$('sheet').scrollTop=0;
+}
+function hide(){$('veil').hidden=true;openId=null;flushNote()}
+function close(){if(!inClaude&&history.state?.sheet)history.back();else hide()}
+addEventListener('popstate',hide);
+$('veil').onclick=e=>{if(e.target===$('veil'))close()};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('veil').hidden)close()});
+
+let noteTimer,noteJob=null;
+function flushNote(){clearTimeout(noteTimer);if(noteJob){const j=noteJob;noteJob=null;j()}}
+
+function openDetail(id){
+  const it=find(id);if(!it)return;
+  openId=id;
+  const C=CATS[it.type];
+  const note=el('textarea',{class:'field',id:'note',maxlength:'2000',placeholder:'Thoughts, favourite scene, where you stopped…',disabled:!ready});
+  note.value=it.note||'';
+  note.oninput=()=>{noteJob=()=>patch(id,{note:note.value});clearTimeout(noteTimer);noteTimer=setTimeout(flushNote,700)};
+  const file=el('input',{type:'file',accept:'image/*',id:'coverFile',hidden:true,onchange:e=>setCover(id,e.target.files[0])});
+  let armed=false;
+  const remove=el('button',{class:'btn',disabled:!ready,onclick:()=>{
+    if(!armed){armed=true;remove.textContent='Tap again to remove';return}
+    flushNote();
+    if(it.seed)patch(id,{deleted:true});else{delete user[id];persist(id);render()}
+    close();
+  }},'Remove from shelf');
+  show(
+    el('div',{class:'head'},el('div',{id:'dCover'}),el('div',{},el('h2',{},it.title),el('p',{class:'year'},[it.year,C.one].filter(Boolean).join(' · ')),
+      el('h3',{},'Cover'),el('label',{class:'btn',for:'coverFile'},'Use my own picture'),file)),
+    el('h3',{},'Status'),
+    el('div',{class:'two'},STATUSES.map(s=>el('button',{class:'opt','data-status':s,disabled:!ready,onclick:()=>patch(id,{status:find(id).status===s?'':s})},long(it.type,s)))),
+    el('h3',{},'Your rating'),
+    el('div',{class:'five'},[1,2,3,4,5,6,7,8,9,10].map(r=>el('button',{class:'opt','data-rating':r,disabled:!ready,onclick:()=>patch(id,{rating:find(id).rating===r?0:r})},String(r)))),
+    el('h3',{},'Notes'),note,
+    el('div',{class:'row'},remove,el('button',{class:'btn main',onclick:close},'Done'))
+  );
+  syncDetail();
+}
+function syncDetail(){
+  const it=find(openId),slot=$('dCover');if(!it||!slot)return;
+  slot.replaceChildren(cover(it));slot.firstChild.style.width='108px';
+  $('sheet').querySelectorAll('[data-status]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.status===it.status)));
+  $('sheet').querySelectorAll('[data-rating]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.rating===it.rating)));
+}
+async function setCover(id,f){
+  if(!f)return;
+  try{
+    const bmp=await createImageBitmap(f),cv=el('canvas',{width:'400',height:'600'});
+    const k=Math.max(400/bmp.width,600/bmp.height),w=bmp.width*k,h=bmp.height*k;
+    cv.getContext('2d').drawImage(bmp,(400-w)/2,(600-h)/2,w,h);
+    if(col){
+      if(!assets)return toast("Picture uploads aren't available here.");
+      const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.82));
+      patch(id,{art:(await assets.upload(blob)).url});
+    }else patch(id,{art:cv.toDataURL('image/jpeg',.75)});
+  }catch(e){toast("That picture didn't work. Try a JPG or PNG.")}
+}
+
+function addItem(c,hit){
+  if(!ready)return toast('Still loading your shelf…');
+  const id=idFor(c,hit.title,hit.year);
+  if(list(c).some(x=>x.id===id))return toast("That's already on your shelf.");
+  const isSeed=SEED[c].some(x=>x.id===id);
+  filter='all';
+  patch(id,isSeed?{deleted:false}:{added:Date.now(),deleted:false,type:c,title:hit.title,year:hit.year||'',art:hit.art||''});
+  toast('Added '+hit.title);openDetail(id);
+}
+$('addBtn').onclick=()=>{
+  const c=cat,C=CATS[c];
+  const q=el('input',{class:'field',id:'q',type:'search',autocomplete:'off',placeholder:inClaude?'Title':'Search for a '+C.one+'…','aria-label':'Title'});
+  const results=el('div');
+  const manual=year=>{const t=q.value.trim();if(!t)return toast('Type a title first.');addItem(c,{title:t.slice(0,150),year})};
+  if(inClaude){
+    const y=el('input',{class:'field',id:'yr',inputmode:'numeric',maxlength:'4',placeholder:'Year (optional)','aria-label':'Year'});
+    show(el('h2',{},'Add a '+C.one),el('h3',{},'Title'),q,el('h3',{},'Year'),y,
+      el('div',{class:'row'},el('button',{class:'btn',onclick:close},'Cancel'),el('button',{class:'btn main',onclick:()=>manual(+y.value||'')},'Add to shelf')),
+      el('h3',{},'Search with covers works once the app is online. See Backup & help.'));
+    return;
+  }
+  let timer,run=0;
+  q.oninput=()=>{
+    clearTimeout(timer);const mine=++run,text=q.value.trim();
+    if(text.length<2)return results.replaceChildren();
+    timer=setTimeout(async()=>{
+      results.replaceChildren(el('h3',{},'Searching…'));
+      let hits=[],bad=false;
+      try{hits=await search(c,text)}catch(e){bad=true}
+      if(mine!==run)return;
+      results.replaceChildren(
+        ...hits.map(h=>el('div',{class:'hit'},cover({id:'',title:h.title,art:h.art}),el('div',{},h.title,el('div',{class:'year'},String(h.year||''))),el('button',{class:'btn',onclick:()=>addItem(c,h)},'Add'))),
+        hits.length?'':el('h3',{},bad?"Search didn't respond. Try again in a moment.":'No matches.'),
+        el('div',{class:'row'},el('button',{class:'btn',onclick:()=>manual('')},'Add without a cover')));
+    },500);
+  };
+  show(el('h2',{},'Add a '+C.one),el('h3',{},'Search'),q,results);
+  q.focus();
+};
+
+/* ---------- backup ---------- */
+function backup(){
+  const out={};
+  for(const[id,r]of Object.entries(user)){out[id]={...r};if(String(r.art).startsWith('/_blob/'))delete out[id].art}
+  return JSON.stringify({shelf:1,items:out});
+}
+function restore(text){
+  if(!ready)return toast('Still loading your shelf…');
+  let data;try{data=JSON.parse(text)}catch(e){return toast("That doesn't look like a Shelf backup.")}
+  if(data?.shelf!==1||typeof data.items!=='object')return toast("That doesn't look like a Shelf backup.");
+  let count=0;
+  for(const[id,r]of Object.entries(data.items)){
+    if(!/^[a-z0-9-]{1,120}$/.test(id)||!r||typeof r!=='object')continue;
+    const c={};
+    if(['',...STATUSES].includes(r.status))c.status=r.status;
+    if(Number.isInteger(r.rating)&&r.rating>=0&&r.rating<=10)c.rating=r.rating;
+    if(typeof r.note==='string')c.note=r.note.slice(0,2000);
+    if(typeof r.deleted==='boolean')c.deleted=r.deleted;
+    if(safeArt(r.art))c.art=r.art;
+    if(r.added&&CATS[r.type]&&typeof r.title==='string')Object.assign(c,{added:+r.added||1,type:r.type,title:r.title.slice(0,150),year:+r.year||''});
+    user[id]={...user[id],...c};persist(id);count++;
+  }
+  render();close();toast(`Restored ${count} title${count===1?'':'s'}.`);
+}
+$('settingsBtn').onclick=()=>{
+  const out=el('textarea',{class:'field',id:'out',readonly:true,hidden:true,'aria-label':'Your backup'});
+  const inp=el('textarea',{class:'field',id:'inp',placeholder:'Paste a backup here','aria-label':'Backup to restore'});
+  const hidden=Object.entries(user).filter(([,r])=>r.deleted);
+  show(el('h2',{},'Backup & help'),
+    ...(inClaude?[el('h3',{},'Get real covers and search (free, about 5 minutes)'),el('ol',{},
+      ['Make a free account on github.com.','Create a public repository named shelf.','Upload the index.html file from our chat.','In Settings, open Pages, pick the main branch and save.','Open the address GitHub shows, then add it to your home screen.','To bring your ratings along, copy a backup here and paste it there.'].map(t=>el('li',{},t)))]:[]),
+    el('h3',{},'Back up your shelf'),
+    el('button',{class:'btn',onclick:async()=>{
+      const text=backup();
+      try{await navigator.clipboard.writeText(text);toast('Backup copied. Paste it somewhere safe.')}
+      catch(e){out.hidden=false;out.value=text;out.select()}
+    }},'Copy backup'),out,
+    el('h3',{},'Restore'),inp,
+    el('div',{class:'row'},el('button',{class:'btn',onclick:()=>restore(inp.value)},'Restore'),
+      hidden.length?el('button',{class:'btn',onclick:()=>{hidden.forEach(([id])=>patch(id,{deleted:false}));close()}},'Bring back removed starters'):null),
+    el('h3',{},'Covers and search come from Wikipedia, TVmaze (CC BY-SA), Kitsu and Jikan / MyAnimeList.'),
+    el('div',{class:'row'},el('button',{class:'btn main',onclick:close},'Done')));
+};
+
+/* home-screen icon */
+(()=>{const cv=document.createElement('canvas');cv.width=cv.height=180;const g=cv.getContext('2d');
+  g.fillStyle='#15121f';g.fillRect(0,0,180,180);
+  Object.values(CATS).forEach((c,i)=>{g.fillStyle=c.color;g.fillRect(30+i*31,[45,32,56,40][i],25,[96,109,85,101][i])});
+  g.fillStyle='#f5f1e8';g.fillRect(20,141,140,9);
+  document.head.append(el('link',{rel:'apple-touch-icon',href:cv.toDataURL()}),el('link',{rel:'icon',href:cv.toDataURL()}));
+})();
+
+const start=d=>{if(d&&CATS[d.cat]){cat=d.cat;filter=d.filter}boot()};
+window.claude?.hot?.snapshot(()=>({cat,filter}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+</script>
+</body>
+</html>
